@@ -1,78 +1,49 @@
 // ============================================================
 // Módulo: border.scad
-// Bordas decorativas para carimbos de brigadeiro
+// Bordas decorativas 2D — acompanham o contorno da placa
 // ============================================================
 
-include <../carimbo.scad>
+use <base.scad>
 
-module stamp_border(diameter, border_width, border_radius, plate_height, emboss_depth) {
-    // Borda circular simples — anel em relevo
-    inner_r = (diameter / 2) - border_width;
-    outer_r = diameter / 2;
-    z = plate_height - emboss_depth;
-    
-    if (border_type == "solid") {
-        // Anel sólido
-        difference() {
-            cylinder(h = emboss_height, r = outer_r, $fn = 80);
-            cylinder(h = emboss_height, r = inner_r, $fn = 80);
-        }
-        
-        translate([0, 0, z])
-        difference() {
-            cylinder(h = emboss_height, r = outer_r - 0.5, $fn = 80);
-            cylinder(h = emboss_height, r = inner_r + 0.5, $fn = 80);
-        }
-    } else if (border_type == "dashed") {
-        // Borda tracejada (pontinhos)
-        num_dots = floor(inner_r * PI * 2 / 3);
-        for (i = [0 : num_dots - 1]) {
-            angle = i * 360 / num_dots;
-            r = (outer_r + inner_r) / 2;
-            x = r * cos(angle);
-            y = r * sin(angle);
-            
-            translate([x, y, z])
-            cylinder(h = emboss_height, r = 0.6, $fn = 12);
-        }
-    } else if (border_type == "double") {
-        // Borda dupla
-        for (r_offset = [0.8, border_width - 0.8]) {
-            r = outer_r - r_offset;
-            difference() {
-                cylinder(h = emboss_height, r = r, $fn = 80);
-                cylinder(h = emboss_height, r = r - 0.6, $fn = 80);
-            }
-            translate([0, 0, z])
-            difference() {
-                cylinder(h = emboss_height, r = r - 0.3, $fn = 80);
-                cylinder(h = emboss_height, r = r - 0.9, $fn = 80);
-            }
-        }
+// Largura total ocupada pela borda, medida da beirada da placa
+// para dentro. Serve para descontar da área útil de texto.
+function border_band(style, line_width, inset, gap) =
+      (style == "none")   ? 0
+    : (style == "double") ? inset + line_width * 2 + gap
+    :                       inset + line_width;
+
+// Um filete acompanhando o contorno, recuado `inset` da beirada.
+module border_ring_2d(shape, diameter, width, height, corner_radius, inset, line_width) {
+    difference() {
+        offset(r = -inset)
+        stamp_outline_2d(shape, diameter, width, height, corner_radius);
+
+        offset(r = -(inset + line_width))
+        stamp_outline_2d(shape, diameter, width, height, corner_radius);
     }
 }
 
-module stamp_border_rect(width, height, border_width, corner_radius, plate_height, emboss_depth) {
-    // Borda retangular com cantos arredondados
-    z = plate_height - emboss_depth;
-    outer_w = width / 2;
-    outer_h = height / 2;
-    inner_w = outer_w - border_width;
-    inner_h = outer_h - border_width;
-    
-    difference() {
-        minkowski() {
-            cube([width - corner_radius * 2, height - corner_radius * 2, emboss_height]);
-            cylinder(r = corner_radius, h = 0.01, $fn = 30);
-        }
-        translate([0, 0, -0.01])
-        minkowski() {
-            cube([
-                max(0, width - (border_width + corner_radius) * 2),
-                max(0, height - (border_width + corner_radius) * 2),
-                emboss_height + 0.02
-            ]);
-            cylinder(r = max(0.1, corner_radius - border_width / 2), h = 0.01, $fn = 30);
+module stamp_border_2d(shape = "circular", style = "solid",
+                       diameter = 25, width = 30, height = 20, corner_radius = 3,
+                       line_width = 1.2, inset = 1.0, gap = 0.8, dashes = 24) {
+    reach = max(diameter, width, height);
+
+    if (style == "solid") {
+        border_ring_2d(shape, diameter, width, height, corner_radius, inset, line_width);
+
+    } else if (style == "double") {
+        border_ring_2d(shape, diameter, width, height, corner_radius, inset, line_width);
+        border_ring_2d(shape, diameter, width, height, corner_radius,
+                       inset + line_width + gap, line_width);
+
+    } else if (style == "dashed") {
+        // Filete contínuo menos fendas radiais igualmente espaçadas.
+        difference() {
+            border_ring_2d(shape, diameter, width, height, corner_radius, inset, line_width);
+            for (i = [0 : dashes - 1])
+                rotate([0, 0, i * 360 / dashes])
+                translate([0, -gap / 2])
+                square([reach, gap]);
         }
     }
 }
